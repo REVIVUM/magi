@@ -1,0 +1,98 @@
+services:
+
+  # ═══════════════════════════════════════════════
+  #  Melchior — Avaliação Clínica Inicial
+  # ═══════════════════════════════════════════════
+  melchior:
+    build:
+      context: ./melchior
+      dockerfile: Dockerfile
+    container_name: melchior
+    environment:
+      - APP_ENV=development
+      - APP_DEBUG=true
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    networks:
+      - magi-net
+
+  # ═══════════════════════════════════════════════
+  #  Balthasar — Análise de Resposta
+  # ═══════════════════════════════════════════════
+  balthasar:
+    build:
+      context: ./balthasar
+      dockerfile: Dockerfile
+    container_name: balthasar
+    volumes:
+      - ./balthasar/src:/var/www/html/src
+      - ./balthasar/public:/var/www/html/public
+    environment:
+      - APP_ENV=development
+      - APP_DEBUG=true
+    restart: unless-stopped
+    networks:
+      - magi-net
+
+  # ═══════════════════════════════════════════════
+  #  Casper — Geração de Interface
+  # ═══════════════════════════════════════════════
+  casper:
+    build:
+      context: ./casper
+      dockerfile: Dockerfile
+    container_name: casper
+    volumes:
+      - ./casper/src:/var/www/html
+    environment:
+      - CASPER_NAME=casper
+      - CASPER_VERSION=1.0.0
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:80/health.php"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    networks:
+      - magi-net
+
+  # ═══════════════════════════════════════════════
+  #  MAGI — Orquestrador do Pipeline
+  # ═══════════════════════════════════════════════
+  magi:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: magi
+    ports:
+      - "9090:9090"
+    environment:
+      - MELCHIOR_URL=http://melchior:8080/api/evaluate
+      - BALTHASAR_URL=http://balthasar:80/api/evaluate
+      - CASPER_URL=http://casper:80/
+      - MAGI_PORT=9090
+      - APP_DEBUG=true
+      - MAX_RETRIES=3
+      - RETRY_DELAY=2
+    depends_on:
+      melchior:
+        condition: service_healthy
+      casper:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9090/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - magi-net
+
+networks:
+  magi-net:
+    driver: bridge
